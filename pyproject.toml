@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sound-recorder"
+version = "0.1.0"
+description = "Grabador simultáneo de micrófono y monitor usando PulseAudio/PipeWire"
+readme = "README.md"
+requires-python = ">=3.8"
+license = {text = "GPL-3.0-or-later"}
+authors = [
+  {name = "Rafael Leira"}
+]
+keywords = ["audio", "pulseaudio", "pipewire", "recorder", "flac"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: End Users/Desktop",
+  "License :: OSI Approved :: GNU General Public License v3 or later (GPLv3+)",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3",
+  "Topic :: Multimedia :: Sound/Audio :: Capture/Recording"
+]
+dependencies = []
+
+[project.scripts]
+dual-recorder = "dual_recorder:main"
+
+[tool.setuptools]
+py-modules = ["dual_recorder"]
