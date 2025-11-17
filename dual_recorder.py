@@ -8,6 +8,7 @@ software so that the resulting file contains everything you hear together
 with the microphone input. Output can be stored as WAV (sin compresión) or
 como FLAC (sin pérdidas y con compresión) sin necesidad de pasos extra.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -33,7 +34,7 @@ CHUNK_DEFAULT_MS = 50
 DEFAULT_SAMPLE_RATE = 48000
 DEFAULT_CHANNELS = 2
 DEFAULT_ATTENUATION = 0.5
-DEFAULT_OUTPUT = "captura.wav"
+DEFAULT_OUTPUT_PREFIX = "recording"
 SUPPORTED_FORMATS = {"wav", "flac"}
 
 
@@ -136,6 +137,11 @@ def mix_chunks(a: bytes, b: bytes, attenuation: float) -> bytes:
             sample = -32768
         arr_a[idx] = sample
     return arr_a.tobytes()
+
+
+def default_output_name() -> str:
+    timestamp = time.strftime("%Y%m%d-%H%M%S")
+    return f"{DEFAULT_OUTPUT_PREFIX}-{timestamp}.flac"
 
 
 def chunk_level(chunk: bytes) -> float:
@@ -332,8 +338,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "output",
         nargs="?",
-        default=DEFAULT_OUTPUT,
-        help="Ruta del fichero de salida (por defecto: %(default)s)",
+        default=None,
+        help="Ruta del fichero de salida (por defecto recording-YYYYmmdd-HHMMSS.wav)",
     )
     parser.add_argument(
         "--mic-source",
@@ -440,7 +446,8 @@ def main() -> int:
     if monitor_stream is None or mic_stream is None:
         raise RuntimeError("No se pudo leer audio desde parec")
 
-    output_path = Path(args.output).expanduser().resolve()
+    output_value = args.output or default_output_name()
+    output_path = Path(output_value).expanduser().resolve()
     fmt = determine_format(output_path, args.format)
     output_path = normalize_output_path(output_path, fmt, args.format is not None)
 

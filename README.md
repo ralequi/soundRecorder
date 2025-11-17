@@ -21,6 +21,9 @@ micrófono, mezclarlos en memoria y guardarlos en un único fichero de audio
 python3 dual_recorder.py mi_grabacion.wav
 ```
 
+Si no proporcionas un nombre, se creará automáticamente uno con la forma
+`recording-YYYYmmdd-HHMMSS.flac` en el directorio actual.
+
 Si el nombre del fichero termina en `.wav` o `.flac` el formato se detecta de
 forma automática. También puedes forzarlo con `--format`.
 
