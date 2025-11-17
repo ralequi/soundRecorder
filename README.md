@@ -13,6 +13,7 @@ micrófono, mezclarlos en memoria y guardarlos en un único fichero de audio
 - Para generar FLAC comprimido hace falta `ffmpeg` (o cualquier paquete que lo
   proporcione en tu distribución).
 - Python 3.8 o superior.
+- La librería `rich` (se instala automáticamente al hacer `pip install .`).
 
 ## Uso básico
 
@@ -31,6 +32,11 @@ El script intenta detectar automáticamente:
 Con `Ctrl+C` se detiene la captura, se cierran los procesos auxiliares y se
 finaliza el fichero WAV correctamente.
 
+Mientras la captura está activa se dibuja un pequeño medidor en tiempo real con
+los niveles aproximados del monitor y del micrófono; se puede desactivar con
+`--no-meter` si prefieres una salida limpia o tu terminal no soporta secuencias
+ANSI.
+
 ## Opciones útiles
 
 - `--list-sources` muestra las fuentes disponibles (`pactl list short sources`).
@@ -42,6 +48,7 @@ finaliza el fichero WAV correctamente.
   evitar saturación.
 - `--format {wav,flac}` fuerza el formato aunque la extensión sea distinta
   (p. ej., `--format flac grabacion` genera `grabacion.flac`).
+- `--no-meter` deshabilita el medidor en vivo de niveles de entrada.
 
 Ejemplo especificando fuentes:
 

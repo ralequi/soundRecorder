@@ -22,6 +22,13 @@ from array import array
 from pathlib import Path
 from typing import BinaryIO, Optional
 
+try:  # Rich ofrece el medidor en vivo pero el código funciona sin él
+    from rich.console import Console
+    from rich.live import Live
+except ImportError:  # pragma: no cover - ejecución sin dependencia
+    Console = None
+    Live = None
+
 CHUNK_DEFAULT_MS = 50
 DEFAULT_SAMPLE_RATE = 48000
 DEFAULT_CHANNELS = 2
@@ -129,6 +136,58 @@ def mix_chunks(a: bytes, b: bytes, attenuation: float) -> bytes:
             sample = -32768
         arr_a[idx] = sample
     return arr_a.tobytes()
+
+
+def chunk_level(chunk: bytes) -> float:
+    if not chunk:
+        return 0.0
+    arr = array("h")
+    arr.frombytes(chunk)
+    if not arr:
+        return 0.0
+    peak = max(abs(sample) for sample in arr)
+    return min(peak / 32768.0, 1.0)
+
+
+class LevelMeter:
+    def __init__(self, enabled: bool):
+        self.enabled = bool(enabled and Console is not None and Live is not None)
+        self.live: Optional[Live] = None
+        self.console: Optional[Console] = None
+
+    def __enter__(self) -> "LevelMeter":
+        if self.enabled:
+            self.console = Console(stderr=True)
+            self.live = Live(
+                self._render(0.0, 0.0),
+                console=self.console,
+                refresh_per_second=20,
+            )
+            self.live.__enter__()
+        return self
+
+    def __exit__(self, exc_type, exc, tb) -> None:
+        if self.enabled and self.live is not None:
+            self.live.__exit__(exc_type, exc, tb)
+
+    def update(self, mic_level: float, monitor_level: float) -> None:
+        if not self.enabled or self.live is None:
+            return
+        self.live.update(self._render(mic_level, monitor_level))
+
+    def _render(self, mic_level: float, monitor_level: float) -> str:
+        monitor_line = self._line("Monitor", monitor_level, "cyan")
+        mic_line = self._line("Mic", mic_level, "magenta")
+        return f"{monitor_line}\n{mic_line}"
+
+    def _line(self, label: str, level: float, color: str) -> str:
+        bar = self._bar(level)
+        return f"[bold {color}]{label:<7}[/] {bar} {level * 100:5.1f}%"
+
+    def _bar(self, level: float, width: int = 28) -> str:
+        clamped = max(0.0, min(1.0, level))
+        filled = int(round(clamped * width))
+        return "|" + "#" * filled + "-" * (width - filled) + "|"
 
 
 class AudioSink:
@@ -324,6 +383,11 @@ def parse_args() -> argparse.Namespace:
         choices=sorted(SUPPORTED_FORMATS),
         help="Forzar formato de salida (se infiere por la extensión si no se indica)",
     )
+    parser.add_argument(
+        "--no-meter",
+        action="store_true",
+        help="Desactiva el medidor en tiempo real de niveles de audio",
+    )
     return parser.parse_args()
 
 
@@ -387,31 +451,35 @@ def main() -> int:
 
     start_time = time.time()
 
-    with create_sink(output_path, fmt, args.sample_rate, args.channels) as sink:
-        print(
-            f"Grabando en {output_path} ({fmt.upper()}) usando mic='{mic}' y monitor='{monitor}'.",
-            file=sys.stderr,
-        )
+    meter_enabled = not args.no_meter and sys.stderr.isatty()
 
-        while not stop:
-            monitor_chunk = read_chunk(monitor_stream, chunk_bytes)
-            mic_chunk = read_chunk(mic_stream, chunk_bytes)
-            if not monitor_chunk and not mic_chunk:
-                break
-            if len(monitor_chunk) != len(mic_chunk):
-                if not monitor_chunk:
-                    monitor_chunk = b"\x00" * len(mic_chunk)
-                elif not mic_chunk:
-                    mic_chunk = b"\x00" * len(monitor_chunk)
-            mixed = mix_chunks(monitor_chunk, mic_chunk, attenuation)
-            sink.write(mixed)
-            total_frames += chunk_frames
-            frames_since_flush += chunk_frames
-            if frames_since_flush >= flush_frames:
+    with LevelMeter(enabled=meter_enabled) as meter:
+        with create_sink(output_path, fmt, args.sample_rate, args.channels) as sink:
+            print(
+                f"Grabando en {output_path} ({fmt.upper()}) usando mic='{mic}' y monitor='{monitor}'.",
+                file=sys.stderr,
+            )
+
+            while not stop:
+                monitor_chunk = read_chunk(monitor_stream, chunk_bytes)
+                mic_chunk = read_chunk(mic_stream, chunk_bytes)
+                if not monitor_chunk and not mic_chunk:
+                    break
+                if len(monitor_chunk) != len(mic_chunk):
+                    if not monitor_chunk:
+                        monitor_chunk = b"\x00" * len(mic_chunk)
+                    elif not mic_chunk:
+                        mic_chunk = b"\x00" * len(monitor_chunk)
+                meter.update(chunk_level(mic_chunk), chunk_level(monitor_chunk))
+                mixed = mix_chunks(monitor_chunk, mic_chunk, attenuation)
+                sink.write(mixed)
+                total_frames += chunk_frames
+                frames_since_flush += chunk_frames
+                if frames_since_flush >= flush_frames:
+                    sink.flush()
+                    frames_since_flush = 0
+            if frames_since_flush:
                 sink.flush()
-                frames_since_flush = 0
-        if frames_since_flush:
-            sink.flush()
 
     stop = True
     for proc in (monitor_proc, mic_proc):

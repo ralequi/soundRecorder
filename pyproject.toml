@@ -1,10 +1,9 @@
 [build-system]
-requires = ["setuptools>=69", "wheel"]
+requires = ["setuptools>=69", "wheel", "setuptools-scm>=8"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "sound-recorder"
-version = "0.1.0"
 description = "Grabador simultáneo de micrófono y monitor usando PulseAudio/PipeWire"
 readme = "README.md"
 requires-python = ">=3.8"
@@ -19,12 +18,17 @@ classifiers = [
   "License :: OSI Approved :: GNU General Public License v3 or later (GPLv3+)",
   "Operating System :: POSIX :: Linux",
   "Programming Language :: Python :: 3",
-  "Topic :: Multimedia :: Sound/Audio :: Capture/Recording"
+"Topic :: Multimedia :: Sound/Audio :: Capture/Recording"
 ]
-dependencies = []
+dependencies = [
+  "rich>=13"
+]
+dynamic = ["version"]
 
 [project.scripts]
 dual-recorder = "dual_recorder:main"
 
 [tool.setuptools]
 py-modules = ["dual_recorder"]
+
+[tool.setuptools_scm]
