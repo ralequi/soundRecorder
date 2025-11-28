@@ -182,18 +182,29 @@ class LevelMeter:
         self.live.update(self._render(mic_level, monitor_level))
 
     def _render(self, mic_level: float, monitor_level: float) -> str:
-        monitor_line = self._line("Monitor", monitor_level, "cyan")
-        mic_line = self._line("Mic", mic_level, "magenta")
+        monitor_line = self._line("Monitor", monitor_level)
+        mic_line = self._line("Mic", mic_level)
         return f"{monitor_line}\n{mic_line}"
 
-    def _line(self, label: str, level: float, color: str) -> str:
-        bar = self._bar(level)
-        return f"[bold {color}]{label:<7}[/] {bar} {level * 100:5.1f}%"
+    def _line(self, label: str, level: float) -> str:
+        color = self._color(level)
+        icon = "🎧" if label.lower().startswith("monitor") else "🎙"
+        bar = self._bar(level, color)
+        return f"{icon} [bold {color}]{label:<7}[/] {bar} {level * 100:5.1f}%"
 
-    def _bar(self, level: float, width: int = 28) -> str:
+    def _bar(self, level: float, color: str, width: int = 28) -> str:
         clamped = max(0.0, min(1.0, level))
         filled = int(round(clamped * width))
-        return "|" + "#" * filled + "-" * (width - filled) + "|"
+        filled_seg = f"[{color}]{'█' * filled}[/]" if filled else ""
+        empty_seg = "·" * (width - filled)
+        return f"|{filled_seg}{empty_seg}|"
+
+    def _color(self, level: float) -> str:
+        if level < 0.5:
+            return "green3"
+        if level < 0.8:
+            return "yellow3"
+        return "red3"
 
 
 class AudioSink:
