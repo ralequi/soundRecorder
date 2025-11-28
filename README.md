@@ -3,14 +3,15 @@
 `dual_recorder.py` es un script pensado para PipeWire/PulseAudio capaz de
 capturar simultáneamente el audio reproducido por el sistema y la entrada del
 micrófono, mezclarlos en memoria y guardarlos en un único fichero de audio
-(`.wav` sin compresión o `.flac` sin pérdidas con compresión).
+(`.opus` por defecto y comprimido con pérdidas, `.wav` sin compresión o
+`.flac` sin pérdidas con compresión).
 
 ## Requisitos
 
 - Linux con PipeWire o PulseAudio.
 - Herramientas de línea de comandos `pactl` y `parec` (normalmente en el
   paquete `pulseaudio-utils`).
-- Para generar FLAC comprimido hace falta `ffmpeg` (o cualquier paquete que lo
+- Para generar FLAC u OPUS comprimido hace falta `ffmpeg` (o cualquier paquete que lo
   proporcione en tu distribución).
 - Python 3.8 o superior.
 - La librería `rich` (se instala automáticamente al hacer `pip install .`).
@@ -18,14 +19,14 @@ micrófono, mezclarlos en memoria y guardarlos en un único fichero de audio
 ## Uso básico
 
 ```bash
-python3 dual_recorder.py mi_grabacion.wav
+python3 dual_recorder.py mi_grabacion.opus
 ```
 
 Si no proporcionas un nombre, se creará automáticamente uno con la forma
-`recording-YYYYmmdd-HHMMSS.flac` en el directorio actual.
+`recording-YYYYmmdd-HHMMSS.opus` en el directorio actual.
 
-Si el nombre del fichero termina en `.wav` o `.flac` el formato se detecta de
-forma automática. También puedes forzarlo con `--format`.
+Si el nombre del fichero termina en `.opus`, `.wav` o `.flac` el formato se
+detecta de forma automática. También puedes forzarlo con `--format`.
 
 El script intenta detectar automáticamente:
 
@@ -33,7 +34,7 @@ El script intenta detectar automáticamente:
 - El monitor del dispositivo de salida (`<sink>.monitor`).
 
 Con `Ctrl+C` se detiene la captura, se cierran los procesos auxiliares y se
-finaliza el fichero WAV correctamente.
+finaliza el fichero correctamente.
 
 Mientras la captura está activa se dibuja un pequeño medidor en tiempo real con
 los niveles aproximados del monitor y del micrófono; se puede desactivar con
@@ -49,13 +50,22 @@ ANSI.
   disco para minimizar la pérdida de audio ante fallos.
 - `--attenuation` aplica un factor (0-1) a cada fuente antes de la suma para
   evitar saturación.
-- `--format {wav,flac}` fuerza el formato aunque la extensión sea distinta
+- `--format {flac,opus,wav}` fuerza el formato aunque la extensión sea distinta
   (p. ej., `--format flac grabacion` genera `grabacion.flac`).
 - `--no-meter` deshabilita el medidor en vivo de niveles de entrada.
+
+El formato OPUS usa 48 kHz por defecto y se puede sobrescribir con
+`--sample-rate`.
 
 Ejemplo especificando fuentes:
 
 ```bash
+# OPUS (por defecto) con rate personalizado
+python3 dual_recorder.py \
+  --monitor-source alsa_output.pci-0000_00_1f.3.analog-stereo.monitor \
+  --mic-source alsa_input.usb-046d_HD_Webcam_C270-02.mono-fallback \
+  --sample-rate 44100 salida.opus
+
 # WAV sin comprimir
 python3 dual_recorder.py \
   --monitor-source alsa_output.pci-0000_00_1f.3.analog-stereo.monitor \

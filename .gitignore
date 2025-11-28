@@ -1,3 +1,5 @@
-*.wav
 *.flac
+*.ogg
+*.opus
+*.wav
 __pycache__/

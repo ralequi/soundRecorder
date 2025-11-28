@@ -5,8 +5,9 @@ This utility relies on PulseAudio/PipeWire's ``parec`` command to capture
 raw PCM data from two independent sources (typically your default microphone
 and the monitor stream of your default sink). Both streams are mixed in
 software so that the resulting file contains everything you hear together
-with the microphone input. Output can be stored as WAV (sin compresión) or
-como FLAC (sin pérdidas y con compresión) sin necesidad de pasos extra.
+with the microphone input. Output can be stored as OPUS (por defecto,
+comprimido con pérdidas), WAV (sin compresión) o FLAC (sin pérdidas y con
+compresión) sin necesidad de pasos extra.
 """
 
 from __future__ import annotations
@@ -35,7 +36,9 @@ DEFAULT_SAMPLE_RATE = 48000
 DEFAULT_CHANNELS = 2
 DEFAULT_ATTENUATION = 0.5
 DEFAULT_OUTPUT_PREFIX = "recording"
-SUPPORTED_FORMATS = {"wav", "flac"}
+DEFAULT_FORMAT = "opus"
+SUPPORTED_FORMATS = {"wav", "flac", DEFAULT_FORMAT}
+FORMAT_DEFAULT_SAMPLE_RATES = {DEFAULT_FORMAT: 48000}
 
 
 def ensure_tool(name: str) -> None:
@@ -141,7 +144,7 @@ def mix_chunks(a: bytes, b: bytes, attenuation: float) -> bytes:
 
 def default_output_name() -> str:
     timestamp = time.strftime("%Y%m%d-%H%M%S")
-    return f"{DEFAULT_OUTPUT_PREFIX}-{timestamp}.flac"
+    return f"{DEFAULT_OUTPUT_PREFIX}-{timestamp}.{DEFAULT_FORMAT}"
 
 
 def chunk_level(chunk: bytes) -> float:
@@ -249,6 +252,7 @@ class WavSink(AudioSink):
 
 FFMPEG_CODECS = {
     "flac": ["-acodec", "flac"],
+    "opus": ["-acodec", "libopus"],
 }
 
 
@@ -326,7 +330,7 @@ def determine_format(path: Path, explicit: Optional[str]) -> str:
     suffix = path.suffix.lower().lstrip(".")
     if suffix in SUPPORTED_FORMATS:
         return suffix
-    return "wav"
+    return DEFAULT_FORMAT
 
 
 def normalize_output_path(path: Path, fmt: str, forced: bool) -> Path:
@@ -350,7 +354,7 @@ def parse_args() -> argparse.Namespace:
         "output",
         nargs="?",
         default=None,
-        help="Ruta del fichero de salida (por defecto recording-YYYYmmdd-HHMMSS.wav)",
+        help="Ruta del fichero de salida (por defecto recording-YYYYmmdd-HHMMSS.opus)",
     )
     parser.add_argument(
         "--mic-source",
@@ -363,8 +367,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--sample-rate",
         type=int,
-        default=DEFAULT_SAMPLE_RATE,
-        help="Frecuencia de muestreo (Hz)",
+        default=None,
+        help="Frecuencia de muestreo (Hz, por defecto 48000 para opus)",
     )
     parser.add_argument(
         "--channels",
@@ -429,7 +433,14 @@ def main() -> int:
         print("No se pudo detectar la fuente de micrófono. Usa --mic-source.", file=sys.stderr)
         return 1
 
-    chunk_frames = max(int(args.sample_rate * args.chunk_ms / 1000), 1)
+    output_value = args.output or default_output_name()
+    output_path = Path(output_value).expanduser().resolve()
+    fmt = determine_format(output_path, args.format)
+    output_path = normalize_output_path(output_path, fmt, args.format is not None)
+
+    sample_rate = args.sample_rate or FORMAT_DEFAULT_SAMPLE_RATES.get(fmt, DEFAULT_SAMPLE_RATE)
+
+    chunk_frames = max(int(sample_rate * args.chunk_ms / 1000), 1)
     bytes_per_frame = args.channels * 2
     chunk_bytes = chunk_frames * bytes_per_frame
     attenuation = max(0.0, min(1.0, args.attenuation))
@@ -444,8 +455,8 @@ def main() -> int:
     signal.signal(signal.SIGINT, handle_signal)
     signal.signal(signal.SIGTERM, handle_signal)
 
-    monitor_proc = start_parec(monitor, args.sample_rate, args.channels, args.chunk_ms)
-    mic_proc = start_parec(mic, args.sample_rate, args.channels, args.chunk_ms)
+    monitor_proc = start_parec(monitor, sample_rate, args.channels, args.chunk_ms)
+    mic_proc = start_parec(mic, sample_rate, args.channels, args.chunk_ms)
 
     import threading
 
@@ -457,12 +468,7 @@ def main() -> int:
     if monitor_stream is None or mic_stream is None:
         raise RuntimeError("No se pudo leer audio desde parec")
 
-    output_value = args.output or default_output_name()
-    output_path = Path(output_value).expanduser().resolve()
-    fmt = determine_format(output_path, args.format)
-    output_path = normalize_output_path(output_path, fmt, args.format is not None)
-
-    flush_frames = int(args.sample_rate * args.flush_interval) if args.flush_interval > 0 else chunk_frames
+    flush_frames = int(sample_rate * args.flush_interval) if args.flush_interval > 0 else chunk_frames
 
     frames_since_flush = 0
     total_frames = 0
@@ -472,7 +478,7 @@ def main() -> int:
     meter_enabled = not args.no_meter and sys.stderr.isatty()
 
     with LevelMeter(enabled=meter_enabled) as meter:
-        with create_sink(output_path, fmt, args.sample_rate, args.channels) as sink:
+        with create_sink(output_path, fmt, sample_rate, args.channels) as sink:
             print(
                 f"Grabando en {output_path} ({fmt.upper()}) usando mic='{mic}' y monitor='{monitor}'.",
                 file=sys.stderr,
@@ -508,7 +514,7 @@ def main() -> int:
             except subprocess.TimeoutExpired:
                 proc.kill()
 
-    duration = total_frames / float(args.sample_rate)
+    duration = total_frames / float(sample_rate)
     elapsed = time.time() - start_time
     print(
         f"Grabación finalizada ({duration:.1f}s en {elapsed:.1f}s reales). Fichero: {output_path}",
