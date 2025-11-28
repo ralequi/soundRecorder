@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
 """Record system playback and microphone audio into a single audio file.
 
-This utility relies on PulseAudio/PipeWire's ``parec`` command to capture
-raw PCM data from two independent sources (typically your default microphone
-and the monitor stream of your default sink). Both streams are mixed in
-software so that the resulting file contains everything you hear together
-with the microphone input. Output can be stored as OPUS (por defecto,
-comprimido con pérdidas), WAV (sin compresión) o FLAC (sin pérdidas y con
-compresión) sin necesidad de pasos extra.
+This utility relies on PulseAudio/PipeWire's ``parec`` command to capture raw
+PCM data from two independent sources (typically your default microphone and
+the monitor stream of your default sink). Both streams are mixed in software
+so the resulting file contains everything you hear together with the microphone
+input. Output can be stored as OPUS (lossy, default), WAV (uncompressed) or
+FLAC (lossless with compression) with no extra steps.
 """
 
 from __future__ import annotations
@@ -24,10 +23,10 @@ from array import array
 from pathlib import Path
 from typing import BinaryIO, Optional
 
-try:  # Rich ofrece el medidor en vivo pero el código funciona sin él
+try:  # Rich provides the live meter but the code works without it
     from rich.console import Console
     from rich.live import Live
-except ImportError:  # pragma: no cover - ejecución sin dependencia
+except ImportError:  # pragma: no cover - runtime without optional dependency
     Console = None
     Live = None
 
@@ -35,16 +34,16 @@ CHUNK_DEFAULT_MS = 50
 DEFAULT_SAMPLE_RATE = 48000
 DEFAULT_CHANNELS = 2
 DEFAULT_ATTENUATION = 0.5
-DEFAULT_OUTPUT_PREFIX = "recording"
-DEFAULT_FORMAT = "opus"
-SUPPORTED_FORMATS = {"wav", "flac", DEFAULT_FORMAT}
+DEFAULT_OUTPUT_PREFIX = 'recording'
+DEFAULT_FORMAT = 'opus'
+SUPPORTED_FORMATS = {'wav', 'flac', DEFAULT_FORMAT}
 FORMAT_DEFAULT_SAMPLE_RATES = {DEFAULT_FORMAT: 48000}
 
 
 def ensure_tool(name: str) -> None:
     if shutil.which(name) is None:
         raise SystemExit(
-            f"No se encuentra '{name}'. Instala el paquete de PulseAudio/PipeWire correspondiente."  # noqa: E501
+            f"'{name}' was not found. Install the PulseAudio/PipeWire package that provides it."  # noqa: E501
         )
 
 
@@ -52,21 +51,21 @@ def run_command_output(args: list[str]) -> str:
     try:
         proc = subprocess.run(args, check=True, capture_output=True, text=True)
     except (subprocess.CalledProcessError, FileNotFoundError) as exc:
-        raise RuntimeError(f"Error al ejecutar {' '.join(args)}: {exc}") from exc
+        raise RuntimeError(f'Failed to run {" ".join(args)}: {exc}') from exc
     return proc.stdout.strip()
 
 
 def detect_monitor_source() -> Optional[str]:
     try:
-        sink = run_command_output(["pactl", "get-default-sink"]).strip()
+        sink = run_command_output(['pactl', 'get-default-sink']).strip()
     except RuntimeError:
         return None
-    return f"{sink}.monitor" if sink else None
+    return f'{sink}.monitor' if sink else None
 
 
 def detect_mic_source() -> Optional[str]:
     try:
-        source = run_command_output(["pactl", "get-default-source"]).strip()
+        source = run_command_output(['pactl', 'get-default-source']).strip()
     except RuntimeError:
         return None
     return source or None
@@ -74,23 +73,23 @@ def detect_mic_source() -> Optional[str]:
 
 def list_sources() -> None:
     try:
-        output = run_command_output(["pactl", "list", "short", "sources"])
+        output = run_command_output(['pactl', 'list', 'short', 'sources'])
     except RuntimeError as exc:
-        raise SystemExit(str(exc))
+        raise SystemExit(str(exc)) from exc
     print(output)
 
 
 def start_parec(source: str, rate: int, channels: int, latency_ms: int) -> subprocess.Popen:
     cmd = [
-        "parec",
-        "-d",
+        'parec',
+        '-d',
         source,
-        "--format=s16le",
-        "--rate",
+        '--format=s16le',
+        '--rate',
         str(rate),
-        "--channels",
+        '--channels',
         str(channels),
-        "--latency-msec",
+        '--latency-msec',
         str(latency_ms),
     ]
     return subprocess.Popen(
@@ -104,10 +103,10 @@ def start_parec(source: str, rate: int, channels: int, latency_ms: int) -> subpr
 def _drain_stderr(label: str, pipe: Optional[BinaryIO]) -> None:
     if pipe is None:
         return
-    for line in iter(pipe.readline, b""):
-        decoded = line.decode(errors="replace").rstrip()
+    for line in iter(pipe.readline, b''):
+        decoded = line.decode(errors='replace').rstrip()
         if decoded:
-            print(f"[{label}] {decoded}", file=sys.stderr)
+            print(f'[{label}] {decoded}', file=sys.stderr)
 
 
 def read_chunk(stream: BinaryIO, size: int) -> bytes:
@@ -120,15 +119,15 @@ def read_chunk(stream: BinaryIO, size: int) -> bytes:
         data.extend(chunk)
         remaining -= len(chunk)
     if not data:
-        return b""
+        return b''
     if len(data) < size:
-        data.extend(b"\x00" * (size - len(data)))
+        data.extend(b'\x00' * (size - len(data)))
     return bytes(data)
 
 
 def mix_chunks(a: bytes, b: bytes, attenuation: float) -> bytes:
-    arr_a = array("h")
-    arr_b = array("h")
+    arr_a = array('h')
+    arr_b = array('h')
     arr_a.frombytes(a)
     arr_b.frombytes(b)
     limit = min(len(arr_a), len(arr_b))
@@ -143,14 +142,14 @@ def mix_chunks(a: bytes, b: bytes, attenuation: float) -> bytes:
 
 
 def default_output_name() -> str:
-    timestamp = time.strftime("%Y%m%d-%H%M%S")
-    return f"{DEFAULT_OUTPUT_PREFIX}-{timestamp}.{DEFAULT_FORMAT}"
+    timestamp = time.strftime('%Y%m%d-%H%M%S')
+    return f'{DEFAULT_OUTPUT_PREFIX}-{timestamp}.{DEFAULT_FORMAT}'
 
 
 def chunk_level(chunk: bytes) -> float:
     if not chunk:
         return 0.0
-    arr = array("h")
+    arr = array('h')
     arr.frombytes(chunk)
     if not arr:
         return 0.0
@@ -164,7 +163,7 @@ class LevelMeter:
         self.live: Optional[Live] = None
         self.console: Optional[Console] = None
 
-    def __enter__(self) -> "LevelMeter":
+    def __enter__(self) -> 'LevelMeter':
         if self.enabled:
             self.console = Console(stderr=True)
             self.live = Live(
@@ -185,29 +184,29 @@ class LevelMeter:
         self.live.update(self._render(mic_level, monitor_level))
 
     def _render(self, mic_level: float, monitor_level: float) -> str:
-        monitor_line = self._line("Monitor", monitor_level)
-        mic_line = self._line("Mic", mic_level)
-        return f"{monitor_line}\n{mic_line}"
+        monitor_line = self._line('Monitor', monitor_level)
+        mic_line = self._line('Mic', mic_level)
+        return f'{monitor_line}\n{mic_line}'
 
     def _line(self, label: str, level: float) -> str:
         color = self._color(level)
-        icon = "🎧" if label.lower().startswith("monitor") else "🎙"
+        icon = '🎧' if label.lower().startswith('monitor') else '🎙'
         bar = self._bar(level, color)
-        return f"{icon} [bold {color}]{label:<7}[/] {bar} {level * 100:5.1f}%"
+        return f'{icon} [bold {color}]{label:<7}[/] {bar} {level * 100:5.1f}%'
 
     def _bar(self, level: float, color: str, width: int = 28) -> str:
         clamped = max(0.0, min(1.0, level))
         filled = int(round(clamped * width))
-        filled_seg = f"[{color}]{'█' * filled}[/]" if filled else ""
-        empty_seg = "·" * (width - filled)
-        return f"|{filled_seg}{empty_seg}|"
+        filled_seg = f'[{color}]{"█" * filled}[/]' if filled else ''
+        empty_seg = '·' * (width - filled)
+        return f'|{filled_seg}{empty_seg}|'
 
     def _color(self, level: float) -> str:
         if level < 0.5:
-            return "green3"
+            return 'green3'
         if level < 0.8:
-            return "yellow3"
-        return "red3"
+            return 'yellow3'
+        return 'red3'
 
 
 class AudioSink:
@@ -220,7 +219,7 @@ class AudioSink:
     def close(self) -> None:  # pragma: no cover - interface
         raise NotImplementedError
 
-    def __enter__(self) -> "AudioSink":
+    def __enter__(self) -> 'AudioSink':
         return self
 
     def __exit__(self, exc_type, exc, tb) -> None:
@@ -230,8 +229,8 @@ class AudioSink:
 class WavSink(AudioSink):
     def __init__(self, path: Path, sample_rate: int, channels: int):
         path.parent.mkdir(parents=True, exist_ok=True)
-        self.raw_file = open(path, "wb")
-        self.wav_file = wave.open(self.raw_file, "wb")
+        self.raw_file = open(path, 'wb')
+        self.wav_file = wave.open(self.raw_file, 'wb')
         self.wav_file.setnchannels(channels)
         self.wav_file.setsampwidth(2)
         self.wav_file.setframerate(sample_rate)
@@ -251,30 +250,30 @@ class WavSink(AudioSink):
 
 
 FFMPEG_CODECS = {
-    "flac": ["-acodec", "flac"],
-    "opus": ["-acodec", "libopus"],
+    'flac': ['-acodec', 'flac'],
+    'opus': ['-acodec', 'libopus'],
 }
 
 
 class FfmpegSink(AudioSink):
     def __init__(self, path: Path, sample_rate: int, channels: int, fmt: str):
-        ensure_tool("ffmpeg")
+        ensure_tool('ffmpeg')
         path.parent.mkdir(parents=True, exist_ok=True)
         codec_flags = FFMPEG_CODECS[fmt]
         cmd = [
-            "ffmpeg",
-            "-y",
-            "-loglevel",
-            "error",
-            "-hide_banner",
-            "-f",
-            "s16le",
-            "-ac",
+            'ffmpeg',
+            '-y',
+            '-loglevel',
+            'error',
+            '-hide_banner',
+            '-f',
+            's16le',
+            '-ac',
             str(channels),
-            "-ar",
+            '-ar',
             str(sample_rate),
-            "-i",
-            "pipe:0",
+            '-i',
+            'pipe:0',
             *codec_flags,
             str(path),
         ]
@@ -287,7 +286,7 @@ class FfmpegSink(AudioSink):
             start_new_session=True,
         )
         if self.proc.stdin is None:
-            raise RuntimeError("No se pudo abrir stdin para ffmpeg")
+            raise RuntimeError('Could not open stdin for ffmpeg')
         self.stdin = self.proc.stdin
         self.stderr = self.proc.stderr
         self._closed = False
@@ -296,7 +295,7 @@ class FfmpegSink(AudioSink):
         try:
             self.stdin.write(data)
         except BrokenPipeError as exc:  # pragma: no cover - runtime guard
-            raise RuntimeError("ffmpeg dejó de aceptar datos") from exc
+            raise RuntimeError('ffmpeg stopped accepting data') from exc
 
     def flush(self) -> None:
         if not self._closed:
@@ -308,7 +307,7 @@ class FfmpegSink(AudioSink):
         self._closed = True
         self.stdin.flush()
         self.stdin.close()
-        stderr = b""
+        stderr = b''
         try:
             self.proc.wait(timeout=10)
         except subprocess.TimeoutExpired:
@@ -318,96 +317,96 @@ class FfmpegSink(AudioSink):
             try:
                 stderr = self.stderr.read()
             except OSError:
-                stderr = b""
+                stderr = b''
         if self.proc.returncode != 0:
-            message = stderr.decode(errors="replace").strip() or "ffmpeg falló"
+            message = stderr.decode(errors='replace').strip() or 'ffmpeg failed'
             raise RuntimeError(message)
 
 
 def determine_format(path: Path, explicit: Optional[str]) -> str:
     if explicit:
         return explicit.lower()
-    suffix = path.suffix.lower().lstrip(".")
+    suffix = path.suffix.lower().lstrip('.')
     if suffix in SUPPORTED_FORMATS:
         return suffix
     return DEFAULT_FORMAT
 
 
 def normalize_output_path(path: Path, fmt: str, forced: bool) -> Path:
-    suffix = path.suffix.lower().lstrip(".")
+    suffix = path.suffix.lower().lstrip('.')
     if not suffix or (forced and suffix != fmt):
-        return path.with_suffix(f".{fmt}")
+        return path.with_suffix(f'.{fmt}')
     return path
 
 
 def create_sink(path: Path, fmt: str, sample_rate: int, channels: int) -> AudioSink:
-    if fmt == "wav":
+    if fmt == 'wav':
         return WavSink(path, sample_rate, channels)
     if fmt in FFMPEG_CODECS:
         return FfmpegSink(path, sample_rate, channels, fmt)
-    raise ValueError(f"Formato no soportado: {fmt}")
+    raise ValueError(f'Unsupported format: {fmt}')
 
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "output",
-        nargs="?",
+        'output',
+        nargs='?',
         default=None,
-        help="Ruta del fichero de salida (por defecto recording-YYYYmmdd-HHMMSS.opus)",
+        help='Output file path (default recording-YYYYmmdd-HHMMSS.opus)',
     )
     parser.add_argument(
-        "--mic-source",
-        help="Fuente PulseAudio/PipeWire del micrófono (pactl list short sources)",
+        '--mic-source',
+        help='PulseAudio/PipeWire microphone source (pactl list short sources)',
     )
     parser.add_argument(
-        "--monitor-source",
-        help="Fuente monitor del audio del sistema (normalmente <sink>.monitor)",
+        '--monitor-source',
+        help='Monitor source for system audio (usually <sink>.monitor)',
     )
     parser.add_argument(
-        "--sample-rate",
+        '--sample-rate',
         type=int,
         default=None,
-        help="Frecuencia de muestreo (Hz, por defecto 48000 para opus)",
+        help='Sample rate in Hz (default 48000 for opus)',
     )
     parser.add_argument(
-        "--channels",
+        '--channels',
         type=int,
         default=DEFAULT_CHANNELS,
-        help="Número de canales por fuente (1=mono, 2=stereo)",
+        help='Channel count per source (1=mono, 2=stereo)',
     )
     parser.add_argument(
-        "--chunk-ms",
+        '--chunk-ms',
         type=int,
         default=CHUNK_DEFAULT_MS,
-        help="Duración del bloque de mezclado en milisegundos",
+        help='Mixing block duration in milliseconds',
     )
     parser.add_argument(
-        "--attenuation",
+        '--attenuation',
         type=float,
         default=DEFAULT_ATTENUATION,
-        help="Factor aplicado a cada fuente antes de sumarlas (0-1)",
+        help='Factor applied to each source before summing (0-1)',
     )
     parser.add_argument(
-        "--flush-interval",
+        '--flush-interval',
         type=float,
         default=1.0,
-        help="Segundos entre vaciados forzados del fichero (0 = en cada bloque)",
+        help='Seconds between forced flushes to disk (0 = every block)',
     )
     parser.add_argument(
-        "--list-sources",
-        action="store_true",
-        help="Mostrar las fuentes disponibles y salir",
+        '--list-sources',
+        action='store_true',
+        help='List available sources and exit',
     )
     parser.add_argument(
-        "--format",
+        '--format',
         choices=sorted(SUPPORTED_FORMATS),
-        help="Forzar formato de salida (se infiere por la extensión si no se indica)",
+        help='Force output format (otherwise inferred from extension)',
     )
     parser.add_argument(
-        "--no-meter",
-        action="store_true",
-        help="Desactiva el medidor en tiempo real de niveles de audio",
+        '--no-meter',
+        action='store_true',
+        help='Disable the real-time level meter',
     )
     return parser.parse_args()
 
@@ -416,21 +415,21 @@ def main() -> int:
     args = parse_args()
 
     if args.list_sources:
-        ensure_tool("pactl")
+        ensure_tool('pactl')
         list_sources()
         return 0
 
-    ensure_tool("parec")
-    ensure_tool("pactl")
+    ensure_tool('parec')
+    ensure_tool('pactl')
 
     monitor = args.monitor_source or detect_monitor_source()
     mic = args.mic_source or detect_mic_source()
 
     if not monitor:
-        print("No se pudo detectar la fuente monitor. Usa --monitor-source.", file=sys.stderr)
+        print('Could not detect monitor source. Use --monitor-source.', file=sys.stderr)
         return 1
     if not mic:
-        print("No se pudo detectar la fuente de micrófono. Usa --mic-source.", file=sys.stderr)
+        print('Could not detect microphone source. Use --mic-source.', file=sys.stderr)
         return 1
 
     output_value = args.output or default_output_name()
@@ -450,7 +449,7 @@ def main() -> int:
     def handle_signal(signum, _frame):
         nonlocal stop
         stop = True
-        print(f"Señal {signum} recibida, cerrando...", file=sys.stderr)
+        print(f'Signal {signum} received, shutting down...', file=sys.stderr)
 
     signal.signal(signal.SIGINT, handle_signal)
     signal.signal(signal.SIGTERM, handle_signal)
@@ -460,13 +459,13 @@ def main() -> int:
 
     import threading
 
-    threading.Thread(target=_drain_stderr, args=("monitor", monitor_proc.stderr), daemon=True).start()
-    threading.Thread(target=_drain_stderr, args=("microfono", mic_proc.stderr), daemon=True).start()
+    threading.Thread(target=_drain_stderr, args=('monitor', monitor_proc.stderr), daemon=True).start()
+    threading.Thread(target=_drain_stderr, args=('microphone', mic_proc.stderr), daemon=True).start()
 
     monitor_stream = monitor_proc.stdout
     mic_stream = mic_proc.stdout
     if monitor_stream is None or mic_stream is None:
-        raise RuntimeError("No se pudo leer audio desde parec")
+        raise RuntimeError('Could not read audio from parec')
 
     flush_frames = int(sample_rate * args.flush_interval) if args.flush_interval > 0 else chunk_frames
 
@@ -480,7 +479,7 @@ def main() -> int:
     with LevelMeter(enabled=meter_enabled) as meter:
         with create_sink(output_path, fmt, sample_rate, args.channels) as sink:
             print(
-                f"Grabando en {output_path} ({fmt.upper()}) usando mic='{mic}' y monitor='{monitor}'.",
+                f"Recording to {output_path} ({fmt.upper()}) using mic='{mic}' and monitor='{monitor}'.",
                 file=sys.stderr,
             )
 
@@ -491,9 +490,9 @@ def main() -> int:
                     break
                 if len(monitor_chunk) != len(mic_chunk):
                     if not monitor_chunk:
-                        monitor_chunk = b"\x00" * len(mic_chunk)
+                        monitor_chunk = b'\x00' * len(mic_chunk)
                     elif not mic_chunk:
-                        mic_chunk = b"\x00" * len(monitor_chunk)
+                        mic_chunk = b'\x00' * len(monitor_chunk)
                 meter.update(chunk_level(mic_chunk), chunk_level(monitor_chunk))
                 mixed = mix_chunks(monitor_chunk, mic_chunk, attenuation)
                 sink.write(mixed)
@@ -516,12 +515,9 @@ def main() -> int:
 
     duration = total_frames / float(sample_rate)
     elapsed = time.time() - start_time
-    print(
-        f"Grabación finalizada ({duration:.1f}s en {elapsed:.1f}s reales). Fichero: {output_path}",
-        file=sys.stderr,
-    )
+    print(f'Recording finished ({duration:.1f}s in {elapsed:.1f}s wall). File: {output_path}', file=sys.stderr)
     return 0
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     raise SystemExit(main())

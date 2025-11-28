@@ -1,84 +1,77 @@
-# Grabador dual (monitor + micrófono)
+# Dual recorder (monitor + microphone)
 
-`dual_recorder.py` es un script pensado para PipeWire/PulseAudio capaz de
-capturar simultáneamente el audio reproducido por el sistema y la entrada del
-micrófono, mezclarlos en memoria y guardarlos en un único fichero de audio
-(`.opus` por defecto y comprimido con pérdidas, `.wav` sin compresión o
-`.flac` sin pérdidas con compresión).
+`dual_recorder.py` captures system playback and microphone input simultaneously
+using PipeWire/PulseAudio, mixes both streams in memory, and writes a single
+audio file (`.opus` lossy by default, `.wav` uncompressed, or `.flac` lossless).
 
-## Requisitos
+## Requirements
 
-- Linux con PipeWire o PulseAudio.
-- Herramientas de línea de comandos `pactl` y `parec` (normalmente en el
-  paquete `pulseaudio-utils`).
-- Para generar FLAC u OPUS comprimido hace falta `ffmpeg` (o cualquier paquete que lo
-  proporcione en tu distribución).
-- Python 3.8 o superior.
-- La librería `rich` (se instala automáticamente al hacer `pip install .`).
+- Linux with PipeWire or PulseAudio.
+- Command-line tools `pactl` and `parec` (commonly in `pulseaudio-utils`).
+- `ffmpeg` is required for FLAC or OPUS output.
+- Python 3.8 or newer.
+- The `rich` library (installed automatically with `pip install .`).
 
-## Uso básico
+## Basic usage
 
 ```bash
-python3 dual_recorder.py mi_grabacion.opus
+python3 dual_recorder.py my_recording.opus
 ```
 
-Si no proporcionas un nombre, se creará automáticamente uno con la forma
-`recording-YYYYmmdd-HHMMSS.opus` en el directorio actual.
+If you omit a name, the script generates `recording-YYYYmmdd-HHMMSS.opus` in the
+current directory.
 
-Si el nombre del fichero termina en `.opus`, `.wav` o `.flac` el formato se
-detecta de forma automática. También puedes forzarlo con `--format`.
+If the file name ends with `.opus`, `.wav`, or `.flac` the format is detected
+automatically. You can also force it with `--format`.
 
-El script intenta detectar automáticamente:
+The script tries to auto-detect:
 
-- El micrófono principal (salida de `pactl get-default-source`).
-- El monitor del dispositivo de salida (`<sink>.monitor`).
+- The default microphone (`pactl get-default-source`).
+- The monitor of the default sink (`<sink>.monitor`).
 
-Con `Ctrl+C` se detiene la captura, se cierran los procesos auxiliares y se
-finaliza el fichero correctamente.
+Press `Ctrl+C` to stop capture, close helper processes, and finalize the file.
 
-Mientras la captura está activa se dibuja un pequeño medidor en tiempo real con
-los niveles aproximados del monitor y del micrófono; se puede desactivar con
-`--no-meter` si prefieres una salida limpia o tu terminal no soporta secuencias
-ANSI.
+While recording, a small real-time meter is shown with approximate monitor and
+microphone levels; disable it with `--no-meter` for clean output or terminals
+that lack ANSI support.
 
-## Opciones útiles
+## Useful options
 
-- `--list-sources` muestra las fuentes disponibles (`pactl list short sources`).
-- `--mic-source` y `--monitor-source` permiten fijar nombres concretos.
-- `--sample-rate`, `--channels` y `--chunk-ms` ajustan formato y latencia.
-- `--flush-interval` (segundos) controla cada cuánto se fuerza la escritura en
-  disco para minimizar la pérdida de audio ante fallos.
-- `--attenuation` aplica un factor (0-1) a cada fuente antes de la suma para
-  evitar saturación.
-- `--format {flac,opus,wav}` fuerza el formato aunque la extensión sea distinta
-  (p. ej., `--format flac grabacion` genera `grabacion.flac`).
-- `--no-meter` deshabilita el medidor en vivo de niveles de entrada.
+- `--list-sources` shows available sources (`pactl list short sources`).
+- `--mic-source` and `--monitor-source` let you set explicit source names.
+- `--sample-rate`, `--channels`, and `--chunk-ms` control format and latency.
+- `--flush-interval` (seconds) forces periodic writes to disk to reduce data
+  loss on failures.
+- `--attenuation` applies a factor (0-1) to each source before mixing to avoid
+  clipping.
+- `--format {flac,opus,wav}` forces the format even if the extension differs
+  (e.g., `--format flac recording` produces `recording.flac`).
+- `--no-meter` disables the live level meter.
 
-El formato OPUS usa 48 kHz por defecto y se puede sobrescribir con
-`--sample-rate`.
+OPUS uses 48 kHz by default and can be overridden with `--sample-rate`.
 
-Ejemplo especificando fuentes:
+## Examples with explicit sources
 
 ```bash
-# OPUS (por defecto) con rate personalizado
+# OPUS (default) with custom rate
 python3 dual_recorder.py \
   --monitor-source alsa_output.pci-0000_00_1f.3.analog-stereo.monitor \
   --mic-source alsa_input.usb-046d_HD_Webcam_C270-02.mono-fallback \
-  --sample-rate 44100 salida.opus
+  --sample-rate 44100 output.opus
 
-# WAV sin comprimir
+# WAV (uncompressed)
 python3 dual_recorder.py \
   --monitor-source alsa_output.pci-0000_00_1f.3.analog-stereo.monitor \
   --mic-source alsa_input.usb-046d_HD_Webcam_C270-02.mono-fallback \
-  --sample-rate 48000 --channels 2 salida.wav
+  --sample-rate 48000 --channels 2 output.wav
 
-# FLAC comprimido sin pérdidas
+# FLAC (lossless, compressed)
 python3 dual_recorder.py \
   --monitor-source alsa_output.pci-0000_00_1f.3.analog-stereo.monitor \
   --mic-source alsa_input.usb-046d_HD_Webcam_C270-02.mono-fallback \
-  --format flac salida
+  --format flac output
 ```
 
-Mientras se ejecuta, el script mezcla bloques de PCM en memoria y fuerza la
-escritura del fichero cada cierto número de cuadros (por defecto, ~1 segundo),
-por lo que un corte inesperado deja como mucho ese último bloque sin grabar.
+While running, the script mixes PCM blocks in memory and flushes to disk every
+so often (default ~1 second), so a sudden stop only risks losing that final
+block.
